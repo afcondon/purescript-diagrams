@@ -1,5 +1,5 @@
 # Build the factorization-diagrams page into public/.
-# Served on the Mini by the macmini-router Bosun group at :3043.
+# Published to GitHub Pages by .github/workflows/pages.yml on every push to main.
 .PHONY: all
 all:
 	spago bundle
