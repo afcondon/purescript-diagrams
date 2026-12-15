@@ -5,10 +5,17 @@ package:
     - effect
     - console
     - diagrams
+    - arrays
+    - foldable-traversable
+    - integers
+    - maybe
+    - refs
+    - strings
+    - tuples
 
   bundle:
     module: Demo.Factorization.Main
-    outfile: bundle.js
+    outfile: public/bundle.js
     platform: browser
 
 workspace:
@@ -17,5 +24,4 @@ workspace:
   extraPackages:
     diagrams:
       path: ..
-    linear:
-      path: ../../purescript-linear
+    linear: "0.2.0"

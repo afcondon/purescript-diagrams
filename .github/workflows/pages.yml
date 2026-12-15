@@ -1,0 +1,56 @@
+# Test the library, build the factorization-diagrams page, and publish it to
+# GitHub Pages. Pull requests get the test and the build; only main deploys.
+name: Test and publish demo
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The versions the Mini builds with (quartermaster's purescript shell).
+      - run: npm install -g purescript@0.15.17 spago@1.0.5 esbuild@0.27.2
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/spago-nodejs
+            .spago
+            demo/.spago
+          key: spago-${{ hashFiles('spago.lock', 'demo/spago.lock') }}
+      - name: Test the library
+        run: spago test
+      - name: Build the page
+        working-directory: demo
+        run: spago bundle
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: demo/public
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -5,10 +5,17 @@
         "path": "./",
         "core": {
           "dependencies": [
+            "arrays",
             "console",
             "diagrams",
             "effect",
-            "prelude"
+            "foldable-traversable",
+            "integers",
+            "maybe",
+            "prelude",
+            "refs",
+            "strings",
+            "tuples"
           ]
         },
         "test": {
@@ -669,9 +676,7 @@
       "diagrams": {
         "path": ".."
       },
-      "linear": {
-        "path": "../../purescript-linear"
-      }
+      "linear": "0.2.0"
     }
   },
   "packages": {
@@ -799,6 +804,23 @@
         "invariant",
         "maybe",
         "prelude"
+      ]
+    },
+    "enums": {
+      "type": "registry",
+      "version": "6.0.1",
+      "integrity": "sha256-sdZOmLX5+5pASGpvVyT0vSD5BBYQjZiayjV5XiPutso=",
+      "dependencies": [
+        "control",
+        "either",
+        "gen",
+        "maybe",
+        "newtype",
+        "nonempty",
+        "partial",
+        "prelude",
+        "tuples",
+        "unfoldable"
       ]
     },
     "exceptions": {
@@ -945,8 +967,9 @@
       ]
     },
     "linear": {
-      "type": "local",
-      "path": "../../purescript-linear",
+      "type": "registry",
+      "version": "0.2.0",
+      "integrity": "sha256-pUvP8KPifE3dLMVXVWXxsTEHN+/ZpFFKf14QqRDwOxU=",
       "dependencies": [
         "foldable-traversable",
         "maybe",
@@ -1138,6 +1161,29 @@
         "partial",
         "prelude",
         "tailrec",
+        "unsafe-coerce"
+      ]
+    },
+    "strings": {
+      "type": "registry",
+      "version": "6.0.1",
+      "integrity": "sha256-FNto2hoNW5Da6W6crIk77YXMagBvOGHZE1kO7eZ1vLM=",
+      "dependencies": [
+        "arrays",
+        "control",
+        "either",
+        "enums",
+        "foldable-traversable",
+        "gen",
+        "integers",
+        "maybe",
+        "newtype",
+        "nonempty",
+        "partial",
+        "prelude",
+        "tailrec",
+        "tuples",
+        "unfoldable",
         "unsafe-coerce"
       ]
     },

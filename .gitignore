@@ -16,3 +16,4 @@ output/
 # OS
 .DS_Store
 .direnv/
+demo/public/bundle.js
