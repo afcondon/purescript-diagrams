@@ -22,6 +22,9 @@ module Diagrams.TwoD.Shapes
   -- * Polygon
   , polygon
   , regPoly
+
+  -- * Open paths
+  , polyline
   ) where
 
 import Prelude
@@ -34,6 +37,7 @@ import Data.List as List
 import Data.Maybe (Maybe(..))
 import Data.Number (sqrt, abs, pi, cos, sin)
 import Data.Ord (comparing)
+import Data.Tuple (Tuple(..))
 
 import Linear.V2 (V2(..))
 import Linear.Affine (Point(..), origin, (.-.), (.+^))
@@ -52,6 +56,7 @@ data Shape2D
   | Rectangle Number Number    -- ^ Rectangle with given width and height
   | LineSegment (V2 Number)    -- ^ Line segment from origin in given direction
   | Polygon (Array (V2 Number)) -- ^ Polygon with vertices relative to centroid
+  | Polyline (Array (V2 Number)) -- ^ Open path through the given points (stroked, never filled)
 
 derive instance Eq Shape2D
 
@@ -60,6 +65,7 @@ instance Show Shape2D where
   show (Rectangle w h) = "(Rectangle " <> show w <> " " <> show h <> ")"
   show (LineSegment v) = "(LineSegment " <> show v <> ")"
   show (Polygon vs) = "(Polygon " <> show vs <> ")"
+  show (Polyline vs) = "(Polyline " <> show vs <> ")"
 
 -- Circle envelope: for a unit circle centered at origin,
 -- the envelope in direction v is simply 1 (the radius)
@@ -99,6 +105,7 @@ instance Enveloped V2 Number Shape2D where
   getEnvelope (Rectangle w h) = rectEnvelope w h
   getEnvelope (LineSegment v) = lineEnvelope v
   getEnvelope (Polygon vs) = polygonEnvelope vs
+  getEnvelope (Polyline vs) = polygonEnvelope vs
 
 -- Circle trace: intersections of a ray with a circle
 circleTrace :: Number -> Trace V2 Number
@@ -150,28 +157,28 @@ rectTrace w h = mkTrace \(P (V2 px py)) (V2 vx vy) ->
 lineTrace :: V2 Number -> Trace V2 Number
 lineTrace _ = mkTrace \_ _ -> mkSortedList List.Nil
 
--- Polygon trace: intersections of a ray with polygon edges
+-- Polygon trace: intersections of a ray with the edges of a closed polygon
 polygonTrace :: Array (V2 Number) -> Trace V2 Number
-polygonTrace vertices = mkTrace \(P (V2 px py)) (V2 vx vy) ->
-  let n = Array.length vertices
-      -- Generate edges: each edge is (v_i, v_{i+1})
-      -- For each edge, compute ray-segment intersection
-      intersections = Array.catMaybes $ Array.mapWithIndex (\i v1 ->
-        let j = (i + 1) `mod` n
-            v2 = case Array.index vertices j of
-              Just v -> v
-              Nothing -> v1  -- shouldn't happen
-        in raySegmentIntersect px py vx vy v1 v2
-      ) vertices
-  in mkSortedList (List.fromFoldable intersections)
+polygonTrace vertices = edgesTrace (Array.zip vertices (rotateLeft vertices))
   where
-  -- Ray-segment intersection
-  -- Ray: P + t * D
-  -- Segment: A + u * (B - A) for u in [0, 1]
+  rotateLeft vs = case Array.uncons vs of
+    Just { head, tail } -> Array.snoc tail head
+    Nothing -> []
+
+-- Polyline trace: intersections of a ray with the segments of an open path
+polylineTrace :: Array (V2 Number) -> Trace V2 Number
+polylineTrace vertices = edgesTrace (Array.zip vertices (Array.drop 1 vertices))
+
+-- | Intersections of a ray with a set of segments.
+edgesTrace :: Array (Tuple (V2 Number) (V2 Number)) -> Trace V2 Number
+edgesTrace edges = mkTrace \(P (V2 px py)) (V2 vx vy) ->
+  mkSortedList (List.fromFoldable (Array.mapMaybe (\(Tuple a b) -> raySegmentIntersect px py vx vy a b) edges))
+  where
+  -- Ray: P + t * D; segment: A + u * (B - A) for u in [0, 1]
   raySegmentIntersect :: Number -> Number -> Number -> Number -> V2 Number -> V2 Number -> Maybe Number
   raySegmentIntersect px py dx dy (V2 ax ay) (V2 bx by) =
-    let sx = bx - ax  -- segment direction x
-        sy = by - ay  -- segment direction y
+    let sx = bx - ax
+        sy = by - ay
         denom = dx * sy - dy * sx
     in if abs denom < 1.0e-10
        then Nothing  -- parallel
@@ -187,6 +194,7 @@ instance Traced V2 Number Shape2D where
   getTrace (Rectangle w h) = rectTrace w h
   getTrace (LineSegment v) = lineTrace v
   getTrace (Polygon vs) = polygonTrace vs
+  getTrace (Polyline vs) = polylineTrace vs
 
 -- HasOrigin instance (shapes are centered, so moving origin translates them)
 -- Note: This is a simplified implementation - a full implementation would
@@ -202,6 +210,7 @@ instance Transformable V2 Number Shape2D where
   transform t (Rectangle w h) = Rectangle w h
   transform t (LineSegment v) = LineSegment v
   transform t (Polygon vs) = Polygon vs
+  transform t (Polyline vs) = Polyline vs
 
 -- | A circle of the given radius, centered at the origin.
 circle :: Number -> Shape2D
@@ -241,3 +250,8 @@ regPoly :: Int -> Number -> Shape2D
 regPoly n r = Polygon $ Array.range 0 (n - 1) # map \i ->
   let theta = 2.0 * pi * toNumber i / toNumber n - pi / 2.0
   in V2 (r * cos theta) (r * sin theta)
+
+-- | An open path through the given points, relative to the local origin.
+-- | It is stroked and never filled.
+polyline :: Array (V2 Number) -> Shape2D
+polyline = Polyline

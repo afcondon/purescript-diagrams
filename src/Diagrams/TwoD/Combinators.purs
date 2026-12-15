@@ -28,8 +28,8 @@ import Data.Maybe (Maybe(..))
 import Linear.V2 (V2(..))
 
 import Diagrams.TwoD.Diagram (Diagram2D, beside, width, height, scaleD, translateD)
-import Diagrams.TwoD.Types (unitX, unitY, unit_X, unit_Y)
-import Diagrams.Core.Envelope (diameter)
+import Diagrams.TwoD.Types (unitX, unitY, unit_Y)
+import Diagrams.Core.Envelope (extent)
 
 -- | Concatenate diagrams horizontally (left to right).
 hcat :: Array Diagram2D -> Diagram2D
@@ -63,20 +63,14 @@ gridWithSep hspacing vspacing rows =
   vsep vspacing (map (hsep hspacing) rows)
 
 -- | Center a diagram at the origin.
--- | Translates the diagram so its center (based on envelope) is at the origin.
+-- | Translates the diagram so the centre of its envelope's bounding box is at
+-- | the origin. The empty diagram is returned unchanged.
 centerXY :: Diagram2D -> Diagram2D
-centerXY d =
-  let w = width d
-      h = height d
-      -- Get the extent in each direction
-      extentPosX = diameter unitX d / 2.0
-      extentNegX = diameter unit_X d / 2.0
-      extentPosY = diameter unitY d / 2.0
-      extentNegY = diameter unit_Y d / 2.0
-      -- Calculate offset to center
-      offsetX = (extentNegX - extentPosX) / 2.0
-      offsetY = (extentNegY - extentPosY) / 2.0
-  in translateD (V2 offsetX offsetY) d
+centerXY d = translateD (V2 (negate (mid unitX)) (negate (mid unitY))) d
+  where
+  mid v = case extent v d of
+    Just { lo, hi } -> (lo + hi) / 2.0
+    Nothing -> 0.0
 
 -- | Scale a diagram to fit within given dimensions, preserving aspect ratio.
 sized :: Number -> Number -> Diagram2D -> Diagram2D

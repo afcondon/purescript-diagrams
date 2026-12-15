@@ -22,6 +22,7 @@ package:
     dependencies:
       - spec
       - spec-discovery
+      - exceptions
 
 workspace:
   packageSet:

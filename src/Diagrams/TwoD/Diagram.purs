@@ -69,7 +69,8 @@ instance Show Diagram2D where
   show (Compose ds) = "(Compose " <> show ds <> ")"
   show (Styled _ d) = "(Styled ... " <> show d <> ")"
 
--- | Semigroup instance: overlay diagrams (later diagrams on top)
+-- | Semigroup instance: overlay diagrams. As in Haskell diagrams, `d1 <> d2`
+-- | places `d1` on top of `d2` (backends draw a `Compose` list last-first).
 instance Semigroup Diagram2D where
   append Empty d = d
   append d Empty = d

@@ -1,22 +1,33 @@
--- | Factorization diagrams.
+-- | Factorization diagrams, after Brent Yorgey's `Diagrams.TwoD.Factorization`
+-- | in diagrams-contrib.
 -- |
--- | This module implements the classic factorization diagram visualization,
--- | as popularized by Brent Yorgey and implemented in diagrams-contrib.
+-- | A number is drawn by folding its prime factors, largest innermost, over a
+-- | single dot. Each odd prime `p` arranges `p` rotated copies of the diagram
+-- | so far on a ring, over a `p`-gon whose vertices are the copies' centres.
+-- | The factor 2 is the exception: its two copies sit side by side (or one
+-- | above the other, whichever keeps the result closer to square).
 -- |
--- | Each number is visualized by recursively arranging dots according to its
--- | prime factorization. Primes create n-fold symmetry with colored polygons.
+-- | The polygon is coloured by the prime's decimal digits, one colour per
+-- | digit, read clockwise from twelve o'clock: 7 is a single colour, 13 is half
+-- | one colour and half another. This reproduces Yorgey's rule that primes up
+-- | to 11 get a single colour, and names every larger prime on its polygon.
 module Diagrams.TwoD.Factorization
   ( -- * Factorization
     factors
   , primeFactors
+  , isPrime
 
-  -- * Color palette
-  , defaultColors
-  , primeColor
+  -- * Style
+  , FactorStyle
+  , defaultFactorStyle
+  , defaultDigitColours
+  , digitColours
 
   -- * Diagram construction
   , factorDiagram
+  , factorDiagramWith
   , factorDiagram'
+  , factorDiagramFrom
   , primeLayout
 
   -- * Grid display
@@ -27,139 +38,166 @@ module Diagrams.TwoD.Factorization
 import Prelude
 
 import Data.Array as Array
-import Data.Foldable (foldl)
+import Data.Foldable (fold, foldr, sum)
 import Data.Int (toNumber)
-import Data.Maybe (Maybe(..), fromMaybe)
-import Data.Number (pi, cos, sin)
+import Data.Maybe (fromMaybe)
+import Data.Number (pi, cos, sin, sqrt)
+import Data.Tuple (Tuple(..), uncurry)
+import Data.String.CodeUnits (toCharArray)
+import Data.Char (toCharCode)
 
 import Linear.V2 (V2(..))
 
-import Diagrams.TwoD.Diagram (Diagram2D, fromShape, scaleD, rotateD, translateD, fillColor, strokeColor, strokeWidth, width, height)
-import Diagrams.TwoD.Shapes (circle, regPoly, rect)
-import Diagrams.TwoD.Combinators (ensquare, grid, centerXY)
+import Diagrams.TwoD.Diagram (Diagram2D, fromShape, rotateD, translateD, fillColor, strokeColor, strokeWidth, width, height)
+import Diagrams.TwoD.Shapes (circle, polyline, square)
+import Diagrams.TwoD.Combinators (centerXY, ensquare, gridWithSep, hsep, vsep)
 
--- | Prime factorization via trial division.
--- | Returns factors in ascending order with repetition.
+-- Factorization -------------------------------------------
+
+-- | Prime factorization by trial division: the prime factors in ascending
+-- | order, with repetition. `factors 12 == [2, 2, 3]`; `factors 1 == []`.
 factors :: Int -> Array Int
-factors n = go n 2
+factors n = go n 2 []
   where
-  go :: Int -> Int -> Array Int
-  go m d
-    | m < 2 = []
-    | d * d > m = [m]  -- m is prime
-    | m `mod` d == 0 = Array.cons d (go (m / d) d)
-    | otherwise = go m (d + 1)
+  go m d acc
+    | m < 2 = acc
+    | d * d > m = Array.snoc acc m
+    | m `mod` d == 0 = go (m / d) d (Array.snoc acc d)
+    | otherwise = go m (d + 1) acc
 
--- | Get unique prime factors (without repetition).
+-- | The distinct prime factors, ascending.
 primeFactors :: Int -> Array Int
 primeFactors = Array.nub <<< factors
 
--- | Default color palette for prime factors.
--- | Index 0 is for the base dot, then primes 2,3,5,7,11,13...
--- | Colors chosen for visual distinctness.
-defaultColors :: Array String
-defaultColors =
-  [ "#1a1a1a"  -- 0: base dot (dark gray/black)
-  , "#e41a1c"  -- 1: factor 2 (red)
-  , "#ff7f00"  -- 2: factor 3 (orange)
-  , "#ffff33"  -- 3: factor 5 (yellow)
-  , "#4daf4a"  -- 4: factor 7 (green)
-  , "#377eb8"  -- 5: factor 11 (blue)
-  , "#984ea3"  -- 6: factor 13 (purple)
-  , "#a65628"  -- 7: factor 17 (brown)
-  , "#f781bf"  -- 8: factor 19 (pink)
-  , "#999999"  -- 9: factor 23+ (gray)
+isPrime :: Int -> Boolean
+isPrime n = factors n == [ n ]
+
+-- Style ---------------------------------------------------
+
+-- | How a factorization diagram is drawn.
+-- |
+-- | `digitColours` has one colour per decimal digit, indexed 0–9.
+-- | `lineWidth` is the polygons' stroke, in output pixels.
+type FactorStyle =
+  { digitColours :: Array String
+  , dotColour :: String
+  , lineWidth :: Number
+  }
+
+-- | Digits 1–8 follow the resistor colour code (brown, red, orange, yellow,
+-- | green, blue, violet, grey); black, the code's 0, and white, its 9, would
+-- | vanish against the dots and the paper, so 0 is teal and 9 is pink.
+defaultDigitColours :: Array String
+defaultDigitColours =
+  [ "#1aa6b7" -- 0 teal
+  , "#8c5a2e" -- 1 brown
+  , "#d62f2f" -- 2 red
+  , "#f07f13" -- 3 orange
+  , "#e6b400" -- 4 yellow
+  , "#2f9e55" -- 5 green
+  , "#2368c4" -- 6 blue
+  , "#7f3fb8" -- 7 violet
+  , "#7d8590" -- 8 grey
+  , "#dd5c9e" -- 9 pink
   ]
 
--- | Get the color for a prime factor.
--- | Maps small primes to specific colors. Returns Nothing for large primes (dashed outline).
-primeColor :: Int -> Maybe String
-primeColor p = case p of
-  2 -> Just "#e41a1c"   -- red
-  3 -> Just "#ff7f00"   -- orange
-  5 -> Just "#ffff33"   -- yellow
-  7 -> Just "#4daf4a"   -- green
-  11 -> Just "#377eb8"  -- blue
-  13 -> Just "#984ea3"  -- purple
-  17 -> Just "#a65628"  -- brown
-  19 -> Just "#f781bf"  -- pink
-  _ -> Nothing          -- large primes get dashed outline only
+defaultFactorStyle :: FactorStyle
+defaultFactorStyle =
+  { digitColours: defaultDigitColours
+  , dotColour: "#1c1c1c"
+  , lineWidth: 1.5
+  }
 
--- | Base dot color (dark gray).
-baseDotColor :: String
-baseDotColor = fromMaybe "#1a1a1a" (Array.index defaultColors 0)
+-- | The colours a prime's polygon is drawn in, one per decimal digit.
+digitColours :: FactorStyle -> Int -> Array String
+digitColours style p = map colour (toCharArray (show p))
+  where
+  colour ch = fromMaybe "black" (Array.index style.digitColours (toCharCode ch - toCharCode '0'))
 
--- | Create a colored circle (the base element).
--- | Size 0.3 gives good proportions when nested in factorization layouts.
-baseDot :: Diagram2D
-baseDot = fillColor baseDotColor $ strokeWidth 0.0 $ fromShape (circle 0.3)
+-- Diagram construction ------------------------------------
 
--- | Arrange p copies of a diagram around a small colored p-gon center.
--- | The polygon is a small indicator in the middle, with items arranged around it.
--- | Special case: p=2 just places items side by side (no polygon).
-primeLayout :: Int -> Diagram2D -> Diagram2D
-primeLayout p d
+tau :: Number
+tau = 2.0 * pi
+
+-- | Lay out copies of a diagram for one prime factor.
+primeLayout :: FactorStyle -> Int -> Diagram2D -> Diagram2D
+primeLayout style p d
   | p < 2 = d
   | p == 2 =
-      -- Special case for 2: alternate direction to create balanced shapes
-      -- Square or wide → stack vertically (elongate height)
-      -- Tall → arrange horizontally (elongate width)
-      -- This makes: 2 = vertical pair, 4 = 2×2 = square
-      let w = width d
-          h = height d
-          subSize = max w h
-          gap = subSize * 0.1  -- Small gap between the two copies
-          offset = (subSize + gap) / 2.0
-      in if h > w
-         then -- Taller than wide: arrange horizontally to balance
-           let left = translateD (V2 (negate offset) 0.0) d
-               right = translateD (V2 offset 0.0) d
-           in left <> right
-         else -- Square or wider than tall: arrange vertically
-           let top = translateD (V2 0.0 offset) d
-               bottom = translateD (V2 0.0 (negate offset)) d
-           in top <> bottom
+      if width d > height d then centerXY (vsep (height d / 3.0) [ d, d ])
+      else centerXY (hsep (width d / 3.0) [ d, d ])
   | otherwise =
-      -- General case: small colored p-gon in center, items arranged around it
-      let subSize = max (width d) (height d)
-          -- Ring radius where items are placed (items should nearly touch)
-          -- chord = 2 * R * sin(pi/p) = subSize, so R = subSize / (2 * sin(pi/p))
-          ringRadius = subSize / (2.0 * sin (pi / toNumber p))
-          -- Place items on the ring, surrounding the center
-          copies = Array.range 0 (p - 1) # map \i ->
-            let theta = 2.0 * pi * toNumber i / toNumber p - pi / 2.0
-                dx = ringRadius * cos theta
-                dy = ringRadius * sin theta
-            in translateD (V2 dx dy) d
-          combined = foldl (<>) mempty copies
-          -- Small central polygon - the "nucleus" indicating the prime factor
-          centerRadius = ringRadius * 0.35
-          center = case primeColor p of
-            Just c -> fillColor c $ strokeWidth 0.0 $ fromShape (regPoly p centerRadius)
-            Nothing -> strokeColor "black" $ strokeWidth 0.02 $ fillColor "none" $ fromShape (regPoly p centerRadius)
-      in center <> combined
+      let
+        n = toNumber p
+        w = max (width d) (height d)
+        -- adjacent copies are 1.5 w apart, centre to centre
+        r = w * 0.75 / sin (tau / (2.0 * n))
+        copies = fold $ Array.range 0 (p - 1) <#> \i ->
+          rotateD (tau * toNumber i / n) (translateD (V2 0.0 r) d)
+        -- the p-gon through the copies' centres, clockwise from the top
+        vertex i = let theta = pi / 2.0 - tau * toNumber i / n in V2 (r * cos theta) (r * sin theta)
+      in
+        copies <> colourBars style p (map vertex (Array.range 0 p))
 
--- | Create a factorization diagram for a positive integer.
--- | Uses default settings.
+-- | Stroke a closed loop (first point repeated last) in the prime's digit
+-- | colours, cut into equal lengths, one per digit, in reading order.
+colourBars :: FactorStyle -> Int -> Array (V2 Number) -> Diagram2D
+colourBars style p loop = fold (Array.mapWithIndex piece colours)
+  where
+  colours = digitColours style p
+  k = toNumber (Array.length colours)
+  segments = Array.zip loop (Array.drop 1 loop)
+  lengths = map (uncurry distance) segments
+  total = sum lengths
+  ends = Array.scanl (+) 0.0 lengths
+  -- each segment with the arc lengths at which it begins and ends
+  spans = Array.zipWith (\(Tuple a b) (Tuple s0 s1) -> { a, b, s0, s1 }) segments (Array.zip (Array.cons 0.0 ends) ends)
+
+  piece i colour =
+    strokeColor colour $ strokeWidth style.lineWidth $ fromShape $ polyline $
+      slice (total * toNumber i / k) (total * toNumber (i + 1) / k)
+
+  -- the part of the loop between arc lengths lo and hi
+  slice lo hi = spans # Array.concatMap \{ a, b, s0, s1 } ->
+    if s1 <= lo || s0 >= hi then []
+    else [ along a b ((max lo s0 - s0) / (s1 - s0)), along a b ((min hi s1 - s0) / (s1 - s0)) ]
+
+  distance (V2 ax ay) (V2 bx by) = sqrt ((bx - ax) * (bx - ax) + (by - ay) * (by - ay))
+  along (V2 ax ay) (V2 bx by) t = V2 (ax + t * (bx - ax)) (ay + t * (by - ay))
+
+-- | The base of every diagram: a single dot.
+dot :: FactorStyle -> Diagram2D
+dot style = fillColor style.dotColour $ strokeWidth 0.0 $ fromShape (circle 1.0)
+
+-- | The factorization diagram of a positive integer, in the default style.
 factorDiagram :: Int -> Diagram2D
-factorDiagram = factorDiagram' baseDot
+factorDiagram = factorDiagramWith defaultFactorStyle
 
--- | Create a factorization diagram with a custom base element.
-factorDiagram' :: Diagram2D -> Int -> Diagram2D
-factorDiagram' base n
+factorDiagramWith :: FactorStyle -> Int -> Diagram2D
+factorDiagramWith style n
   | n < 1 = mempty
-  | n == 1 = base
-  | otherwise =
-      let fs = factors n
-      in foldl (\d p -> ensquare 0.1 (primeLayout p d)) base fs
+  | otherwise = factorDiagramFrom style (factors n)
 
--- | Create a grid of factorization diagrams from 1 to n×n.
+-- | The diagram for an explicit list of factors, outermost first (as Haskell's
+-- | `factorDiagram'`). `factorDiagram' [3, 2]` is three pairs; `[2, 3]` is
+-- | two triangles.
+factorDiagram' :: Array Int -> Diagram2D
+factorDiagram' = factorDiagramFrom defaultFactorStyle
+
+-- | `factorDiagram'` in a given style.
+factorDiagramFrom :: FactorStyle -> Array Int -> Diagram2D
+factorDiagramFrom style = centerXY <<< foldr (primeLayout style) (dot style)
+
+-- Grid display --------------------------------------------
+
+-- | The diagrams for 1 … n², in rows of n, each fitted to a unit cell.
 fdGrid :: Int -> Array (Array Diagram2D)
-fdGrid n = Array.range 1 n # map \row ->
-  Array.range 1 n # map \col ->
-    let num = (row - 1) * n + col
-    in factorDiagram num
+fdGrid n = Array.range 0 (n - 1) <#> \row ->
+  Array.range 1 n <#> \col -> cell (factorDiagram (row * n + col))
+  where
+  -- an invisible unit square fixes every cell's envelope to the same size
+  cell d = ensquare 0.08 d <> (strokeWidth 0.0 $ fillColor "none" $ strokeColor "none" $ fromShape (square 1.0))
 
--- | Create a diagram showing a grid of factorization diagrams 1 to n×n.
+-- | One diagram of 1 … n² laid out as an n × n grid.
 fdGridList :: Int -> Diagram2D
-fdGridList n = grid (fdGrid n)
+fdGridList n = gridWithSep 0.0 0.0 (fdGrid n)
