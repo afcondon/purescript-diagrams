@@ -27,5 +27,4 @@ workspace:
   packageSet:
     registry: 77.13.1
   extraPackages:
-    linear:
-      path: ../purescript-linear
+    linear: "0.2.0"

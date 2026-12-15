@@ -681,9 +681,7 @@
       }
     },
     "extra_packages": {
-      "linear": {
-        "path": "../purescript-linear"
-      }
+      "linear": "0.2.0"
     }
   },
   "packages": {
@@ -1153,8 +1151,9 @@
       ]
     },
     "linear": {
-      "type": "local",
-      "path": "../purescript-linear",
+      "type": "registry",
+      "version": "0.2.0",
+      "integrity": "sha256-pUvP8KPifE3dLMVXVWXxsTEHN+/ZpFFKf14QqRDwOxU=",
       "dependencies": [
         "foldable-traversable",
         "maybe",
